@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Category;
 use App\Support\BaselineProbe;
 use App\Support\CatalogRecords;
 use App\Support\InventorySearch;
@@ -10,6 +11,7 @@ use App\Support\StockNumbers;
 use App\Support\StockPosting;
 use App\View\Components\App\ItemsTable;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\RecordNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -27,6 +29,12 @@ class CatalogController
     private function ready(): void
     {
         abort_unless(app(BaselineProbe::class)->runtimeState(DB::connection())['catalogReady'], 503, 'Catalog is not ready.');
+    }
+
+    private function lockedCategory(int $id): Category
+    {
+        return Category::query()->lockForUpdate()->find($id)
+            ?? throw new RecordNotFoundException('No record found for the given query.');
     }
 
     public function index(Request $request, string $kind = 'categories')
@@ -287,7 +295,9 @@ class CatalogController
                 $service->authorize((int) $request->user()->id, $kind, $record);
                 $reference = in_array($kind, ['suppliers', 'purposes', 'programs'], true);
                 $table = $reference ? 'catalog_references' : $kind;
-                $old = $record ? DB::table($table)->where('id', $record)->lockForUpdate()->firstOrFail() : null;
+                $old = $record ? ($kind === 'categories'
+                    ? $this->lockedCategory($record)
+                    : DB::table($table)->where('id', $record)->lockForUpdate()->firstOrFail()) : null;
                 if ($reference && $old) {
                     abort_unless($old->kind === $kind, 404);
                 }
@@ -351,7 +361,14 @@ class CatalogController
                         $values[$field] = $data[$field] ?? null;
                     }
                 }
-                if ($old) {
+                if ($kind === 'categories') {
+                    $category = $old ?? new Category;
+                    if (! $old) {
+                        $values['created_at'] = now('UTC');
+                    }
+                    $category->forceFill($values)->save();
+                    $id = (int) $category->getKey();
+                } elseif ($old) {
                     DB::table($table)->where('id', $record)->update($values);
                     $id = $record;
                 } else {
@@ -419,7 +436,7 @@ class CatalogController
             if ($reference) {
                 $query->where('kind', $kind);
             }
-            $row = $query->lockForUpdate()->firstOrFail();
+            $row = $kind === 'categories' ? $this->lockedCategory($record) : $query->lockForUpdate()->firstOrFail();
             if ($kind === 'storage_locations' && $row->is_central && $data['action'] !== 'activate') {
                 throw ValidationException::withMessages(['action' => 'Central must remain the distinguished active storage location.']);
             }
@@ -427,7 +444,12 @@ class CatalogController
             $state = match ($data['action']) {
                 'activate' => 'active', 'archive' => 'archived', default => 'inactive'
             };
-            $query->update(['state' => $state, 'updated_at' => now('UTC')]);
+            $values = ['state' => $state, 'updated_at' => now('UTC')];
+            if ($row instanceof Category) {
+                $row->forceFill($values)->save();
+            } else {
+                $query->update($values);
+            }
         }, 3);
 
         if ($kind === 'suppliers') return redirect(CatalogRecords::viewUrl($kind, $record).PurchaseSupplierReturn::context($request, $kind)['purchaseReturnQuery'])->with('success', 'Supplier status updated; request history retained.');

@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\Category;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -59,6 +61,9 @@ class CatalogRecords
     public function records(string $kind, bool $naturalNames = false)
     {
         abort_unless(isset(self::KINDS[$kind]), 404);
+        if ($kind === 'categories') {
+            return $this->categories()->orderBy('name')->orderBy('id')->get();
+        }
         if (in_array($kind, ['suppliers', 'purposes', 'programs'], true)) {
             return DB::table('catalog_references')->where('kind', $kind)->orderBy('name')->get();
         }
@@ -69,12 +74,6 @@ class CatalogRecords
 
         if ($kind === 'items' && $naturalNames) $query->orderByRaw('NATURAL_SORT_KEY(record.name)');
         $rows = $query->orderBy('record.name')->orderBy('record.id')->get();
-        if ($kind === 'categories') {
-            $counts = DB::table('collections')->selectRaw('category_id, COUNT(*) AS children')->groupBy('category_id')->pluck('children', 'category_id');
-            foreach ($rows as $row) {
-                $row->child_count = (int) ($counts[$row->id] ?? 0);
-            }
-        }
         if ($kind === 'collections') {
             $counts = DB::table('items')->selectRaw('collection_id, COUNT(*) AS children')->groupBy('collection_id')->pluck('children', 'collection_id');
             $categories = DB::table('categories')->pluck('name', 'id');
@@ -87,6 +86,13 @@ class CatalogRecords
         return $rows;
     }
 
+    private function categories(): Builder
+    {
+        return Category::query()->addSelect(['child_count' => DB::table('collections')
+            ->selectRaw('COUNT(*)')->whereColumn('collections.category_id', 'categories.id')])
+            ->withCasts(['child_count' => 'integer']);
+    }
+
     /**
      * Load one record from the supported kind and return 404 when it is absent.
      *
@@ -96,6 +102,10 @@ class CatalogRecords
      */
     public function record(string $kind, int $id): object
     {
+        if ($kind === 'categories') {
+            return $this->categories()->find($id) ?? abort(404);
+        }
+
         return $this->records($kind)->firstWhere('id', $id) ?? abort(404);
     }
 
