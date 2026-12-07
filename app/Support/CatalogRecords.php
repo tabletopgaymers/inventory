@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Category;
+use App\Models\Collection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -64,6 +65,9 @@ class CatalogRecords
         if ($kind === 'categories') {
             return $this->categories()->orderBy('name')->orderBy('id')->get();
         }
+        if ($kind === 'collections') {
+            return $this->collections()->orderBy('name')->orderBy('id')->get();
+        }
         if (in_array($kind, ['suppliers', 'purposes', 'programs'], true)) {
             return DB::table('catalog_references')->where('kind', $kind)->orderBy('name')->get();
         }
@@ -73,17 +77,7 @@ class CatalogRecords
         }
 
         if ($kind === 'items' && $naturalNames) $query->orderByRaw('NATURAL_SORT_KEY(record.name)');
-        $rows = $query->orderBy('record.name')->orderBy('record.id')->get();
-        if ($kind === 'collections') {
-            $counts = DB::table('items')->selectRaw('collection_id, COUNT(*) AS children')->groupBy('collection_id')->pluck('children', 'collection_id');
-            $categories = DB::table('categories')->pluck('name', 'id');
-            foreach ($rows as $row) {
-                $row->child_count = (int) ($counts[$row->id] ?? 0);
-                $row->category_name = $categories[$row->category_id];
-            }
-        }
-
-        return $rows;
+        return $query->orderBy('record.name')->orderBy('record.id')->get();
     }
 
     private function categories(): Builder
@@ -91,6 +85,16 @@ class CatalogRecords
         return Category::query()->addSelect(['child_count' => DB::table('collections')
             ->selectRaw('COUNT(*)')->whereColumn('collections.category_id', 'categories.id')])
             ->withCasts(['child_count' => 'integer']);
+    }
+
+    private function collections(): Builder
+    {
+        return Collection::query()->addSelect([
+            'child_count' => DB::table('items')->selectRaw('COUNT(*)')
+                ->whereColumn('items.collection_id', 'collections.id'),
+            'category_name' => Category::query()->select('name')
+                ->whereColumn('categories.id', 'collections.category_id'),
+        ])->withCasts(['child_count' => 'integer']);
     }
 
     /**
@@ -104,6 +108,9 @@ class CatalogRecords
     {
         if ($kind === 'categories') {
             return $this->categories()->find($id) ?? abort(404);
+        }
+        if ($kind === 'collections') {
+            return $this->collections()->find($id) ?? abort(404);
         }
 
         return $this->records($kind)->firstWhere('id', $id) ?? abort(404);

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
+use App\Models\Collection;
 use App\Support\BaselineProbe;
 use App\Support\CatalogRecords;
 use App\Support\InventorySearch;
@@ -31,9 +32,11 @@ class CatalogController
         abort_unless(app(BaselineProbe::class)->runtimeState(DB::connection())['catalogReady'], 503, 'Catalog is not ready.');
     }
 
-    private function lockedCategory(int $id): Category
+    private function lockedClassification(string $kind, int $id): Category|Collection
     {
-        return Category::query()->lockForUpdate()->find($id)
+        $query = $kind === 'categories' ? Category::query() : Collection::query();
+
+        return $query->lockForUpdate()->find($id)
             ?? throw new RecordNotFoundException('No record found for the given query.');
     }
 
@@ -108,7 +111,7 @@ class CatalogController
         }
         $service = app(CatalogRecords::class);
         $row = $service->record($kind, $record);
-        $category = $kind === 'collections' ? $service->record('categories', (int) $row->category_id) : null;
+        $category = $row instanceof Collection ? ($row->category ?? abort(404)) : null;
         $children = $kind === 'categories'
             ? $service->records('collections')->where('category_id', $record)->values()
             : collect();
@@ -295,8 +298,9 @@ class CatalogController
                 $service->authorize((int) $request->user()->id, $kind, $record);
                 $reference = in_array($kind, ['suppliers', 'purposes', 'programs'], true);
                 $table = $reference ? 'catalog_references' : $kind;
-                $old = $record ? ($kind === 'categories'
-                    ? $this->lockedCategory($record)
+                $classification = in_array($kind, ['categories', 'collections'], true);
+                $old = $record ? ($classification
+                    ? $this->lockedClassification($kind, $record)
                     : DB::table($table)->where('id', $record)->lockForUpdate()->firstOrFail()) : null;
                 if ($reference && $old) {
                     abort_unless($old->kind === $kind, 404);
@@ -361,13 +365,13 @@ class CatalogController
                         $values[$field] = $data[$field] ?? null;
                     }
                 }
-                if ($kind === 'categories') {
-                    $category = $old ?? new Category;
+                if ($classification) {
+                    $model = $old ?? ($kind === 'categories' ? new Category : new Collection);
                     if (! $old) {
                         $values['created_at'] = now('UTC');
                     }
-                    $category->forceFill($values)->save();
-                    $id = (int) $category->getKey();
+                    $model->forceFill($values)->save();
+                    $id = (int) $model->getKey();
                 } elseif ($old) {
                     DB::table($table)->where('id', $record)->update($values);
                     $id = $record;
@@ -436,7 +440,9 @@ class CatalogController
             if ($reference) {
                 $query->where('kind', $kind);
             }
-            $row = $kind === 'categories' ? $this->lockedCategory($record) : $query->lockForUpdate()->firstOrFail();
+            $row = in_array($kind, ['categories', 'collections'], true)
+                ? $this->lockedClassification($kind, $record)
+                : $query->lockForUpdate()->firstOrFail();
             if ($kind === 'storage_locations' && $row->is_central && $data['action'] !== 'activate') {
                 throw ValidationException::withMessages(['action' => 'Central must remain the distinguished active storage location.']);
             }
@@ -445,7 +451,7 @@ class CatalogController
                 'activate' => 'active', 'archive' => 'archived', default => 'inactive'
             };
             $values = ['state' => $state, 'updated_at' => now('UTC')];
-            if ($row instanceof Category) {
+            if ($row instanceof Category || $row instanceof Collection) {
                 $row->forceFill($values)->save();
             } else {
                 $query->update($values);
