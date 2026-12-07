@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ReleaseInfoController;
 use App\Http\Middleware\CheckApplicationSession;
 use App\Http\Middleware\CheckBaseline;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
@@ -8,6 +9,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -15,6 +17,9 @@ return Application::configure(basePath: dirname(__DIR__))
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        then: static function (): void {
+            Route::get('/release-info', ReleaseInfoController::class)->name('release-info');
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(CheckBaseline::class);

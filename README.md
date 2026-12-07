@@ -49,6 +49,10 @@ For an upgrade that includes the Catalog owner migrations, verify a recoverable 
 
 `inventory:prepare` and `catalog:prepare` are read-only compatibility commands. For fresh installs use the full ordered migration chain. If the upgrade stops after any schema change, keep maintenance active and inspect the table shape and migration ledger against the backup. MariaDB may commit the schema change before the migration is recorded. A source rollback alone cannot recover retired Catalog data.
 
+### Release status
+
+`GET /release-info` reports JSON with `schema_version` (1), `app` (`inventory`), `environment`, `branch`, and the full Git `commit`. Both `stage` and `staging` environments report `stage`. The endpoint uses the footer's release metadata and returns HTTP 503 when branch or commit data is unavailable. It uses no sign-in session and sends `Cache-Control: no-store` for its JSON responses. A consumer should treat any non-200 response or invalid payload as unverified. The Preparation ID and workflow reservation belong to the release process.
+
 ## Contributor checks
 
 Two focused PHP checks cover Style Guide route visibility and account access,
