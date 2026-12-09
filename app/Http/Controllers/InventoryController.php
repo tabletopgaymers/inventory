@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Item;
 use App\Support\BaselineProbe;
 use App\Support\CatalogRecords;
 use App\Support\InventorySearch;
@@ -61,14 +62,14 @@ class InventoryController
         $extraBalances = [];
         $metadata = null;
         $classification = ['purpose' => null, 'program' => null];
-        $itemRecord = $this->item($item);
+        $itemRecord = Item::with('collection.category')->findOrFail($item);
+        $collection = $itemRecord->collection;
+        abort_if($collection?->category === null, 404);
         $state = 'active';
         if ($catalogReady) {
-            $metadata = DB::table('item_metadata')->where('item_id', $item)->first();
-            $catalog = app(CatalogRecords::class);
-            $collection = DB::table('collections')->where('id', $itemRecord->collection_id)->firstOrFail(['purpose_id', 'program_id']);
-            $classification = $catalog->collectionClassification($collection);
-            $state = $catalog->record('items', $item)->state;
+            $metadata = $itemRecord->load('metadata')->metadata;
+            $classification = app(CatalogRecords::class)->collectionClassification($collection);
+            $state = $itemRecord->state;
             $criteria = app(InventorySearch::class)->defaults();
             $criteria['include_inactive'] = true;
             $results = app(InventorySearch::class)->results($criteria, naturalNames: true);

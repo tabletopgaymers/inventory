@@ -14,7 +14,7 @@
 <div class="app-columns app-columns-wide app-columns-trim">
 <div><x-app.detail-list variant="content" >
 <dt>Name</dt><dd>{{ $item->name }}</dd>
-<dt>Collection</dt><dd><a href="/catalog/categories/{{ $item->category_id }}">{{ $item->category_name }}</a> : <a href="/catalog/collections/{{ $item->collection_id }}">{{ $item->collection_name }}</a></dd>
+<dt>Collection</dt><dd><a href="/catalog/categories/{{ $item->collection->category->id }}">{{ $item->collection->category->name }}</a> : <a href="/catalog/collections/{{ $item->collection->id }}">{{ $item->collection->name }}</a></dd>
 <dt>SKU</dt><dd>{{ $item->sku }}</dd>
 <dt>Variety</dt><dd>{{ $metadata?->variety ?? '—' }}</dd><dt>Purpose</dt><dd>{{ $purpose?->name ?? '—' }}</dd><dt>Program</dt><dd>{{ $program?->name ?? '—' }}</dd>
 </x-app.detail-list></div>
@@ -26,7 +26,7 @@
 </x-app.detail-list></div>
 </div>
 @else
-<p>{{ $item->sku }} · {{ $item->category_name }} · {{ $item->collection_name }}</p>
+<p>{{ $item->sku }} · {{ $item->collection->category->name }} · {{ $item->collection->name }}</p>
 <p>Unit cost: {{ \App\Support\StockNumbers::displayCost($item->unit_cost) }}</p>
 @endif
 </div>
