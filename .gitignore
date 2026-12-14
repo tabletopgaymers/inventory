@@ -28,3 +28,4 @@ yarn-error.log
 .phpactor.json
 /.phpunit.cache/
 .phpunit.result.cache
+/.tg-release.json
