@@ -159,7 +159,7 @@ class CatalogController
                 'item' => ['name' => $metadata->name, 'sku' => $metadata->sku,
                     'link' => ['href' => CatalogRecords::viewUrl('items', $metadata->item_id)]],
                 'group' => ['key' => $metadata->collection_id, 'category' => $metadata->category_name, 'collection' => $metadata->collection_name],
-                'values' => ['supplier_sku' => view('catalog.supplier-sku', ['metadata' => $metadata]),
+                'values' => ['supplier_sku' => view('catalog.supplier-sku', ['metadata' => $metadata, 'compact' => true]),
                     'unit_cost' => StockNumbers::displayCost($metadata->unit_cost),
                     'status' => ucfirst($metadata->state)],
             ]);

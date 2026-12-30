@@ -35,7 +35,7 @@ class ItemMetadata extends Model
         return self::parseSupplierItemUrl($this->supplier_item_url) ? $this->supplier_item_url : null;
     }
 
-    public function shortSupplierUrl(): string
+    public function shortSupplierUrl(bool $compact = false): string
     {
         $parts = self::parseSupplierItemUrl($this->supplier_item_url);
         if ($parts === null) {
@@ -49,6 +49,11 @@ class ItemMetadata extends Model
             $domain = implode('.', array_slice(explode('.', $domain), -$labels));
         }
 
+        $limit = 50;
+        if ($compact) {
+            return mb_substr($domain, 0, $limit - 2).'/…';
+        }
+
         $tail = trim($parts['path'] ?? '', '/');
         if (isset($parts['query'])) {
             $tail .= '?'.$parts['query'];
@@ -58,15 +63,15 @@ class ItemMetadata extends Model
         }
         $tail = rtrim($tail, '/');
         $prefix = $domain.'/';
-        if (mb_strlen($prefix.$tail) <= 30) {
+        if (mb_strlen($prefix.$tail) <= $limit) {
             return $prefix.$tail;
         }
 
-        $remaining = 30 - mb_strlen($prefix) - 3;
+        $remaining = $limit - mb_strlen($prefix) - 1;
         if ($remaining < 1) {
-            return mb_substr($domain, 0, 26).'.../';
+            return mb_substr($domain, 0, $limit - 2).'/…';
         }
 
-        return $prefix.'...'.mb_substr($tail, -$remaining);
+        return $prefix.'…'.mb_substr($tail, -$remaining);
     }
 }
