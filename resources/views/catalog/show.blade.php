@@ -14,6 +14,7 @@
                 : 'mailto:'.$record->email;
             $websiteText = preg_replace('/\Ahttps?:\/\//i', '', $record->website ?? '');
             $websiteText = preg_replace('/\Awww\./i', '', $websiteText);
+            $websiteText = rtrim($websiteText, '/');
             if (mb_strlen($websiteText) > 30) $websiteText = mb_substr($websiteText, 0, 30).'…';
             $websiteScheme = strtolower(parse_url($record->website ?? '', PHP_URL_SCHEME) ?? '');
         @endphp
@@ -77,17 +78,17 @@
     ]" empty-message="No items in this collection." />
 </x-app.table-region>
 @endif
-@if($classificationItemTable !== null)
+@if($relatedItemTable !== null)
 <x-app.table-region label="Items">
     <x-slot:header>
         <x-app.heading-row variant="table">
             <h2>Items</h2>
-            @if($classificationItemTable['rows']->isNotEmpty())
+            @if($kind !== 'suppliers' && $relatedItemTable['rows']->isNotEmpty())
                 <x-app.action href="/catalog/lists/create?{{ $kind === 'purposes' ? 'purpose' : 'program' }}={{ $record->id }}">Create list</x-app.action>
             @endif
         </x-app.heading-row>
     </x-slot:header>
-    <x-app.items-table :rows="$classificationItemTable['rows']" :columns="$classificationItemTable['columns']" />
+    <x-app.items-table :rows="$relatedItemTable['rows']" :columns="$relatedItemTable['columns']" />
 </x-app.table-region>
 @endif
 @endsection

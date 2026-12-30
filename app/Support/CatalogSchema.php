@@ -8,6 +8,9 @@ class CatalogSchema
     public const MIGRATION = '2026_10_06_010000_create_catalog_tables';
     public const PURPOSE_DETAILS_MIGRATION = '2026_11_09_220000_add_purpose_details_to_catalog_references';
     public const OWNER_CUTOVER_MIGRATION = '2026_11_27_010000_finish_catalog_owner_metadata';
+    public const ITEM_SUPPLIER_MIGRATION = '2026_12_30_010000_add_supplier_to_item_metadata';
+
+    public const ITEM_SUPPLIER_DETAILS_MIGRATION = '2026_12_30_020000_add_supplier_item_details_to_item_metadata';
 
     public const TABLES = ['catalog_names', 'catalog_references', 'item_metadata', 'item_programs', 'inventory_sources', 'inventory_source_balances', 'inventory_preferences'];
 
@@ -20,13 +23,17 @@ class CatalogSchema
     public function state($database, array $tables): array
     {
         $present = array_intersect(self::TABLES, $tables);
-        $recorded = in_array('migrations', $tables, true) && $database->table('migrations')->where('migration', self::MIGRATION)->exists();
-        $purposeDetails = in_array('migrations', $tables, true) && $database->table('migrations')->where('migration', self::PURPOSE_DETAILS_MIGRATION)->exists();
-        $cutover = in_array('migrations', $tables, true) && $database->table('migrations')->where('migration', self::OWNER_CUTOVER_MIGRATION)->exists();
+        $requiredMigrations = [
+            self::MIGRATION, self::PURPOSE_DETAILS_MIGRATION, self::OWNER_CUTOVER_MIGRATION,
+            self::ITEM_SUPPLIER_MIGRATION, self::ITEM_SUPPLIER_DETAILS_MIGRATION,
+        ];
+        $applied = in_array('migrations', $tables, true)
+            ? $database->table('migrations')->whereIn('migration', $requiredMigrations)->pluck('migration')->all()
+            : [];
         if ($present === []) {
-            return ['compatible' => ! $recorded && ! $purposeDetails && ! $cutover, 'ready' => false];
+            return ['compatible' => $applied === [], 'ready' => false];
         }
-        if (count($present) !== count(self::TABLES) || ! $recorded || ! $purposeDetails || ! $cutover) {
+        if (count($present) !== count(self::TABLES) || array_diff($requiredMigrations, $applied) !== []) {
             return ['compatible' => false, 'ready' => false];
         }
         $schema = $database->getSchemaBuilder();
@@ -96,7 +103,7 @@ class CatalogSchema
         return [
             'catalog_names' => ['id' => $id, 'kind' => ['varchar(30)', false], 'parent_id' => $id, 'name' => ['varchar(255)', false], 'record_id' => $id],
             'catalog_references' => ['id' => $id, 'kind' => ['varchar(30)', false], 'name' => ['varchar(255)', false], 'state' => ['varchar(10)', false], 'contact_name' => $text, 'email' => $text, 'phone' => $text, 'website' => $text, 'address' => ['text', true], 'notes' => ['text', true]] + $timestamps + $purposeColumns,
-            'item_metadata' => ['item_id' => $id, 'variety' => $text, 'purpose_id' => ['bigint unsigned', true], 'bundle_type' => $text, 'bundle_quantity' => ['int unsigned', true], 'irs_fmv' => ['decimal(24,12)', true], 'in_person_ask' => ['decimal(24,12)', true], 'online_ask' => ['decimal(24,12)', true], 'notes' => ['text', true]] + $timestamps,
+            'item_metadata' => ['item_id' => $id, 'supplier_id' => ['bigint unsigned', true], 'supplier_item_number' => $text, 'supplier_item_url' => ['text', true], 'variety' => $text, 'purpose_id' => ['bigint unsigned', true], 'bundle_type' => $text, 'bundle_quantity' => ['int unsigned', true], 'irs_fmv' => ['decimal(24,12)', true], 'in_person_ask' => ['decimal(24,12)', true], 'online_ask' => ['decimal(24,12)', true], 'notes' => ['text', true]] + $timestamps,
             'item_programs' => ['item_id' => $id, 'program_id' => $id],
             'inventory_sources' => ['id' => $id, 'kind' => ['varchar(10)', false], 'name' => ['varchar(255)', false], 'active' => ['tinyint(1)', false]] + $timestamps,
             'inventory_source_balances' => ['id' => $id, 'item_id' => $id, 'source_id' => $id, 'quantity' => ['int', false]] + $timestamps,
@@ -111,6 +118,6 @@ class CatalogSchema
 
     private function foreign(): array
     {
-        return ['catalog_names' => [], 'catalog_references' => [], 'item_metadata' => ['item_id:items:id', 'purpose_id:catalog_references:id'], 'item_programs' => ['item_id:items:id', 'program_id:catalog_references:id'], 'inventory_sources' => [], 'inventory_source_balances' => ['item_id:items:id', 'source_id:inventory_sources:id'], 'inventory_preferences' => ['user_id:users:id']];
+        return ['catalog_names' => [], 'catalog_references' => [], 'item_metadata' => ['item_id:items:id', 'purpose_id:catalog_references:id', 'supplier_id:catalog_references:id'], 'item_programs' => ['item_id:items:id', 'program_id:catalog_references:id'], 'inventory_sources' => [], 'inventory_source_balances' => ['item_id:items:id', 'source_id:inventory_sources:id'], 'inventory_preferences' => ['user_id:users:id']];
     }
 }

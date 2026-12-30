@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Collection;
+use App\Models\ItemMetadata;
 use App\Support\BaselineProbe;
 use App\Support\CatalogRecords;
 use App\Support\InventorySearch;
@@ -14,6 +15,7 @@ use App\View\Components\App\ItemsTable;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\RecordNotFoundException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -126,11 +128,43 @@ class CatalogController
         return view('catalog.show', PurchaseSupplierReturn::context($request, $kind) + $classification + [
             'kind' => $kind, 'record' => $row, 'category' => $category, 'children' => $children,
             'collectionItemRows' => $collectionItemRows,
-            'classificationItemTable' => in_array($kind, ['purposes', 'programs'], true)
-                ? $this->classificationItemTable($service, $kind, $record)
-                : null,
+            'relatedItemTable' => match ($kind) {
+                'purposes', 'programs' => $this->classificationItemTable($service, $kind, $record),
+                'suppliers' => $this->supplierItemTable($record),
+                default => null,
+            },
             'canManage' => $this->canMaintain($request, $kind, $record),
         ]);
+    }
+
+    private function supplierItemTable(int $id): array
+    {
+        $columns = [
+            ...ItemsTable::DEFAULT_COLUMNS,
+            ['key' => 'supplier_sku', 'label' => 'Supplier SKU'],
+            ['key' => 'unit_cost', 'label' => 'Unit cost', 'role' => 'number'],
+            ['key' => 'status', 'label' => 'Status', 'role' => 'status'],
+        ];
+        $rows = ItemMetadata::query()
+            ->join('items', 'items.id', '=', 'item_metadata.item_id')
+            ->join('collections', 'collections.id', '=', 'items.collection_id')
+            ->join('categories', 'categories.id', '=', 'collections.category_id')
+            ->where('item_metadata.supplier_id', $id)
+            ->orderBy('categories.name')->orderBy('collections.name')->orderBy('collections.id')
+            ->orderByRaw('NATURAL_SORT_KEY(items.name)')->orderBy('items.name')->orderBy('items.id')
+            ->get(['item_metadata.item_id', 'item_metadata.supplier_item_number', 'item_metadata.supplier_item_url',
+                'items.name', 'items.sku', 'items.unit_cost', 'items.state', 'items.collection_id',
+                'categories.name as category_name', 'collections.name as collection_name'])
+            ->map(fn ($metadata) => [
+                'item' => ['name' => $metadata->name, 'sku' => $metadata->sku,
+                    'link' => ['href' => CatalogRecords::viewUrl('items', $metadata->item_id)]],
+                'group' => ['key' => $metadata->collection_id, 'category' => $metadata->category_name, 'collection' => $metadata->collection_name],
+                'values' => ['supplier_sku' => view('catalog.supplier-sku', ['metadata' => $metadata]),
+                    'unit_cost' => StockNumbers::displayCost($metadata->unit_cost),
+                    'status' => ucfirst($metadata->state)],
+            ]);
+
+        return compact('columns', 'rows');
     }
 
     private function classificationItemTable(CatalogRecords $catalog, string $kind, int $id): array
@@ -207,6 +241,11 @@ class CatalogController
         }
         $context['startingLocations'] = $kind === 'items' && !$record ? $service->records('storage_locations')->where('state', 'active')->values() : collect();
         $context['selectedCollection'] = $selectedCollection;
+        if ($kind === 'items') {
+            $context['suppliers'] = $service->records('suppliers')->filter(
+                fn ($supplier) => $supplier->state === 'active' || $supplier->id === $metadata?->supplier_id
+            );
+        }
         return view('catalog.form', $context + ['kind' => $kind, 'label' => CatalogRecords::KINDS[$kind], 'record' => $row, 'metadata' => $metadata, 'selectedCategory' => $selectedCategory, 'categories' => $service->records('categories'), 'collections' => $service->records('collections'), 'purposes' => $kind === 'collections' ? $service->records('purposes') : collect(), 'programs' => $kind === 'collections' ? $service->records('programs') : collect()]);
     }
 
@@ -270,6 +309,9 @@ class CatalogController
             if (!$record && is_string($request->input('unit_cost')) && preg_match('/\A\.\d{1,12}\z/D', $request->input('unit_cost'))) {
                 $request->merge(['unit_cost' => '0'.$request->input('unit_cost')]);
             }
+            $rules['supplier_id'] = ['nullable', 'integer', 'min:1'];
+            $rules['supplier_item_number'] = $this->text();
+            $rules['supplier_item_url'] = ['nullable', 'string', 'max:2048', 'url:http,https'];
             $rules['bundle_type'][] = 'required_with:bundle_quantity';
             $rules['notes'] = $this->multilineText();
             foreach (['irs_fmv', 'in_person_ask', 'online_ask'] as $field) {
@@ -384,6 +426,14 @@ class CatalogController
                 }
                 if ($kind === 'items') {
                     $meta = ['updated_at' => now('UTC')];
+                    $meta += Arr::only($data, ['supplier_item_number', 'supplier_item_url']);
+                    if (array_key_exists('supplier_id', $data)) {
+                        $meta['supplier_id'] = $data['supplier_id'];
+                        if ($data['supplier_id'] !== null) {
+                            $existing = DB::table('item_metadata')->where('item_id', $id)->lockForUpdate()->value('supplier_id');
+                            $service->activeAssociation('suppliers', (int) $data['supplier_id'], $existing);
+                        }
+                    }
                     foreach (['variety', 'bundle_type', 'bundle_quantity', 'notes', 'irs_fmv', 'in_person_ask', 'online_ask'] as $field) {
                         $meta[$field] = $data[$field] ?? null;
                         if (in_array($field, ['irs_fmv', 'in_person_ask', 'online_ask']) && $meta[$field] !== null) {

@@ -17,6 +17,14 @@
 </select></label>
 <label>SKU suffix<span class="app-sku-field"><span data-sku-prefix aria-hidden="true" hidden></span><input name="sku_suffix" required maxlength="50" pattern="[A-Za-z0-9_-]+" value="{{ old('sku_suffix', $record?->sku_suffix) }}"></span></label>
 <label>Variety<input data-optional name="variety" maxlength="255" value="{{ old('variety', $metadata?->variety) }}"></label>
+<label>Supplier<select name="supplier_id" data-optional>
+<option value="">None</option>
+@foreach($suppliers as $supplier)
+    <option value="{{ $supplier->id }}" @selected(old('supplier_id', $metadata?->supplier_id) == $supplier->id)>{{ $supplier->name }}</option>
+@endforeach
+</select></label>
+<label>Supplier SKU<input data-optional name="supplier_item_number" maxlength="255" value="{{ old('supplier_item_number', $metadata?->supplier_item_number) }}"></label>
+<label>Item link<input data-optional type="url" name="supplier_item_url" maxlength="2048" placeholder="https://" value="{{ old('supplier_item_url', $metadata?->supplier_item_url) }}"></label>
 </div>
 <div>
 @if($record)<label>Unit cost<input readonly value="{{ \App\Support\StockNumbers::displayCost($record->unit_cost) }}"></label>

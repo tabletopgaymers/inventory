@@ -16,13 +16,39 @@
 <dt>Name</dt><dd>{{ $item->name }}</dd>
 <dt>Collection</dt><dd><a href="/catalog/categories/{{ $item->collection->category->id }}">{{ $item->collection->category->name }}</a> : <a href="/catalog/collections/{{ $item->collection->id }}">{{ $item->collection->name }}</a></dd>
 <dt>SKU</dt><dd>{{ $item->sku }}</dd>
-<dt>Variety</dt><dd>{{ $metadata?->variety ?? '—' }}</dd><dt>Purpose</dt><dd>{{ $purpose?->name ?? '—' }}</dd><dt>Program</dt><dd>{{ $program?->name ?? '—' }}</dd>
+@if(filled($metadata?->variety))
+<dt>Variety</dt><dd>{{ $metadata->variety }}</dd>
+@endif
+@if(filled($purpose?->name))
+<dt>Purpose</dt><dd>{{ $purpose->name }}</dd>
+@endif
+@if(filled($program?->name))
+<dt>Program</dt><dd>{{ $program->name }}</dd>
+@endif
+@if($supplier)
+<dt>Supplier</dt><dd><a href="{{ \App\Support\CatalogRecords::viewUrl('suppliers', $supplier->id) }}">{{ $supplier->name }}</a></dd>
+@endif
+@if(filled($metadata?->supplier_item_number) || $metadata?->supplierItemUrl())
+<dt>{{ filled($metadata->supplier_item_number) ? 'Supplier SKU' : 'Item link' }}</dt>
+<dd>@include('catalog.supplier-sku', ['metadata' => $metadata])</dd>
+@endif
 </x-app.detail-list></div>
 <div><x-app.detail-list variant="content" >
 <dt>Unit cost</dt><dd>{{ \App\Support\StockNumbers::displayCost($item->unit_cost) }}@if($dailyReady && $canCost) (<a href="{{ $itemBase }}{{ $item->id }}/cost">adjust</a>)@endif</dd>
-@foreach(['in_person_ask'=>'In-person ask','online_ask'=>'Online ask','irs_fmv'=>'IRS Fair Market Value'] as $field=>$label)<dt>{{ $label }}</dt><dd>{{ $metadata?->$field === null ? '—' : '$'.\Brick\Math\BigDecimal::of($metadata->$field)->toScale(2, \Brick\Math\RoundingMode::HalfUp) }}</dd>@endforeach
-<dt>Bundle type</dt><dd>{{ $metadata?->bundle_type ?? '—' }}</dd><dt>Bundle quantity</dt><dd>{{ $metadata?->bundle_quantity === null ? '—' : number_format($metadata->bundle_quantity) }}</dd>
-<dt>Notes</dt><dd class="plain-text">{{ $metadata?->notes ?? '—' }}</dd>
+@foreach(['in_person_ask'=>'In-person ask','online_ask'=>'Online ask','irs_fmv'=>'IRS Fair Market Value'] as $field=>$label)
+    @if(filled($metadata?->$field))
+    <dt>{{ $label }}</dt><dd>{{ '$'.\Brick\Math\BigDecimal::of($metadata->$field)->toScale(2, \Brick\Math\RoundingMode::HalfUp) }}</dd>
+    @endif
+@endforeach
+@if(filled($metadata?->bundle_type))
+<dt>Bundle type</dt><dd>{{ $metadata->bundle_type }}</dd>
+@endif
+@if(filled($metadata?->bundle_quantity))
+<dt>Bundle quantity</dt><dd>{{ number_format($metadata->bundle_quantity) }}</dd>
+@endif
+@if(filled($metadata?->notes))
+<dt>Notes</dt><dd class="plain-text">{{ $metadata->notes }}</dd>
+@endif
 </x-app.detail-list></div>
 </div>
 @else

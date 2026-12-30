@@ -69,6 +69,9 @@ class InventoryController
         if ($catalogReady) {
             $metadata = $itemRecord->load('metadata')->metadata;
             $classification = app(CatalogRecords::class)->collectionClassification($collection);
+            $classification['supplier'] = $metadata?->supplier_id
+                ? DB::table('catalog_references')->where('kind', 'suppliers')->find($metadata->supplier_id, ['id', 'name'])
+                : null;
             $state = $itemRecord->state;
             $criteria = app(InventorySearch::class)->defaults();
             $criteria['include_inactive'] = true;
