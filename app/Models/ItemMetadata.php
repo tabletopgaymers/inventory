@@ -15,14 +15,33 @@ class ItemMetadata extends Model
 
     public $timestamps = false;
 
+    public static function parseSupplierItemUrl(?string $url): ?array
+    {
+        if (! Str::isUrl($url, ['http', 'https'])) {
+            return null;
+        }
+
+        // The URL pattern alone accepts numeric ports that parse_url rejects.
+        $parts = parse_url($url);
+        if (blank($parts['host'] ?? null) || ($parts['port'] ?? null) === 0) {
+            return null;
+        }
+
+        return $parts;
+    }
+
     public function supplierItemUrl(): ?string
     {
-        return Str::isUrl($this->supplier_item_url, ['http', 'https']) ? $this->supplier_item_url : null;
+        return self::parseSupplierItemUrl($this->supplier_item_url) ? $this->supplier_item_url : null;
     }
 
     public function shortSupplierUrl(): string
     {
-        $parts = parse_url($this->supplier_item_url);
+        $parts = self::parseSupplierItemUrl($this->supplier_item_url);
+        if ($parts === null) {
+            return '';
+        }
+
         $domain = strtolower(rtrim($parts['host'], '.'));
         if (! filter_var(trim($domain, '[]'), FILTER_VALIDATE_IP)) {
             // Keep common two-part country suffixes such as co.uk and com.au.

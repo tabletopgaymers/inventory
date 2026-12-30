@@ -311,7 +311,14 @@ class CatalogController
             }
             $rules['supplier_id'] = ['nullable', 'integer', 'min:1'];
             $rules['supplier_item_number'] = $this->text();
-            $rules['supplier_item_url'] = ['nullable', 'string', 'max:2048', 'url:http,https'];
+            $rules['supplier_item_url'] = [
+                'bail', 'nullable', 'string', 'max:2048',
+                static function (string $attribute, string $value, \Closure $fail): void {
+                    if (ItemMetadata::parseSupplierItemUrl($value) === null) {
+                        $fail('Enter a valid HTTP or HTTPS item link.');
+                    }
+                },
+            ];
             $rules['bundle_type'][] = 'required_with:bundle_quantity';
             $rules['notes'] = $this->multilineText();
             foreach (['irs_fmv', 'in_person_ask', 'online_ask'] as $field) {
